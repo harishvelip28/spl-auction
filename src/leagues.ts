@@ -14,9 +14,9 @@ export interface League { id: string; name: string; csv: string; }
 
 export const LEAGUES: League[] = [
   { id: "spl", name: "Shigao Premier League",
-    csv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSVKm1zcwXbaj8Ui3jQl_1fJPU-4ZN3G9V1Dd2vRX6rWdAlkInpTHj5VMrLVjjIsvVlD4SkPal7V3Xc/pub?gid=98031908&single=true&output=csv" },
+    csv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQV-iC-2D3yqAu0so57LRjd6UWDyiBu0IfWTCE-azhjIVh-rvY25Z3FHVetylBdkUTAr5uT8KFgJi7i/pub?gid=1681080696&single=true&output=csv" },
   { id: "dcl", name: "Dharbandora Cricket League",
-    csv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPXmpBjP4mIbDFNnVS3L40uTAjiiVFfrYtwC1JOIS3Qv_aElJJT3vrYSOih-nOlAni4ehrSXYO4N7w/pub?gid=1532922794&single=true&output=csv" },
+    csv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmCVOnX6O6hRMYgkvYVR9a6fsdlb-FU5Dsb90T86VKOSKZiZZAdmiR_BLSN-_sXm1d0CfQkxny8j-n/pub?gid=334787007&single=true&output=csv" },
 ];
 
 /** Shared by every window in this browser, so the projector follows the console's league. */
