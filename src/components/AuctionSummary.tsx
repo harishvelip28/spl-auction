@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type React from "react";
 import type { AuctionConfig, Player, Team } from "../types";
 import { fmt, byIconThenPrice } from "../utils";
@@ -12,7 +13,7 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
   config: AuctionConfig;
   players: Player[];
   teams: Team[];
-  /** Big type, no scrolling: squads are cut to fit and show "+N more". */
+  /** Big type, no scrolling: every player is listed and the squad rows shrink until they all fit. */
   projector?: boolean;
   innerRef?: React.Ref<HTMLDivElement>;
 }) {
@@ -33,7 +34,24 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
   const s = projector ? 1.25 : 1;   // type scale
   const px = (n: number) => Math.round(n * s);
   const cols = projector ? Math.min(teams.length, teams.length > 6 ? 4 : teams.length > 4 ? 3 : teams.length) : Math.min(teams.length, 4);
-  const rowsPerTeam = projector ? (teams.length > cols ? 5 : 11) : Infinity;
+
+  // Projector: start at full size and step the squad lists down (CSS var --fit) until every player fits.
+  const squadsRef = useRef<HTMLDivElement>(null);
+  const fitSquads = () => {
+    const el = squadsRef.current;
+    if (!projector || !el) return;
+    for (let f = 1; f >= 0.4; f -= 0.05) {
+      el.style.setProperty("--fit", f.toFixed(2));
+      if (el.scrollHeight <= el.clientHeight + 1) break;
+    }
+  };
+  useLayoutEffect(fitSquads);
+  useEffect(() => {
+    if (!projector) return;
+    window.addEventListener("resize", fitSquads);
+    return () => window.removeEventListener("resize", fitSquads);
+  });
+  const fx = (n: number): number | string => projector ? `max(8px, calc(${px(n)}px * var(--fit, 1)))` : px(n);   // squad-list sizes
 
   const highlights: { icon: string; label: string; main: string; sub: string; color: string }[] = [];
   if (priciest) highlights.push({ icon:"💰", label:"Most expensive", main:priciest.name, sub:`${fmt(priciest.soldPrice!)} · ${priciest.soldTo}`, color:teamColor(priciest.soldTo) });
@@ -89,35 +107,34 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
       )}
 
       {/* Squads side by side */}
-      <div style={{ display:"grid", gridTemplateColumns:`repeat(${Math.max(cols, 1)}, minmax(0, 1fr))`, gap:12, flex: projector ? 1 : undefined, minHeight:0 }}>
+      <div ref={squadsRef} style={{ display:"grid", gridTemplateColumns:`repeat(${Math.max(cols, 1)}, minmax(0, 1fr))`, alignContent:"start", gap: projector ? fx(12) : 12,
+        flex: projector ? 1 : undefined, minHeight:0, overflow: projector ? "hidden" : undefined }}>
         {teams.map(t => {
           const squad = [...t.players].sort(byIconThenPrice);
           const top = squad.find(pl => !pl.icon);
-          const shown = squad.slice(0, rowsPerTeam);
           return (
-            <div key={t.name} style={{ background:"#07101e", border:"1px solid #1a2d50", borderTop:`4px solid ${t.color}`, borderRadius:12, padding:"12px 14px", minWidth:0, overflow:"hidden" }}>
+            <div key={t.name} style={{ background:"#07101e", border:"1px solid #1a2d50", borderTop:`4px solid ${t.color}`, borderRadius:12, padding: projector ? `${fx(12)} ${fx(14)}` : "12px 14px", minWidth:0, overflow:"hidden" }}>
               <div style={{ display:"flex", alignItems:"center", gap:10 }}>
                 <TeamAvatar team={t} size={px(34)} />
                 <div style={{ minWidth:0 }}>
-                  <div style={{ fontSize:px(17), fontWeight:900, color:t.color, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{t.name}</div>
-                  {t.owner?.trim() && <div style={{ fontSize:px(12), color:"#90a4d4", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>Owner: {t.owner.trim()}</div>}
-                  <div style={{ fontSize:px(12), color:"#6a80aa" }}>{t.players.length} players · spent {fmt(teamSpent(t))} · left {fmt(t.purse)}</div>
+                  <div style={{ fontSize:fx(17), fontWeight:900, color:t.color, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{t.name}</div>
+                  {t.owner?.trim() && <div style={{ fontSize:fx(12), color:"#90a4d4", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>Owner: {t.owner.trim()}</div>}
+                  <div style={{ fontSize:fx(12), color:"#6a80aa" }}>{t.players.length} players · spent {fmt(teamSpent(t))} · left {fmt(t.purse)}</div>
                 </div>
               </div>
-              <div style={{ marginTop:10, display:"flex", flexDirection:"column", gap:px(4) }}>
-                {shown.length === 0 && <div style={{ fontSize:px(13), color:"#4a6080" }}>No players bought</div>}
-                {shown.map(pl => (
-                  <div key={pl.serialNo} style={{ display:"flex", alignItems:"baseline", gap:8, fontSize:px(14) }}>
+              <div style={{ marginTop: projector ? fx(10) : 10, display:"flex", flexDirection:"column", gap:fx(4) }}>
+                {squad.length === 0 && <div style={{ fontSize:fx(13), color:"#4a6080" }}>No players bought</div>}
+                {squad.map(pl => (
+                  <div key={pl.serialNo} style={{ display:"flex", alignItems:"baseline", gap:8, fontSize:fx(14) }}>
                     <span style={{ flex:1, minWidth:0, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontWeight: pl === top || pl.icon ? 800 : 600, color: pl === top || pl.icon ? "#fff" : "#c0d4f0" }}>
                       {pl === top && "⭐ "}{pl.name}
                     </span>
-                    <span style={{ fontSize:px(11), color:"#4a6080", fontWeight:700 }}>{ROLE_SHORT[pl.role] ?? ""}</span>
+                    <span style={{ fontSize:fx(11), color:"#4a6080", fontWeight:700 }}>{ROLE_SHORT[pl.role] ?? ""}</span>
                     {pl.icon
-                      ? <span style={{ fontSize:px(11), fontWeight:900, color:"#050a14", background:"#f0c040", padding:"1px 7px", borderRadius:10, letterSpacing:.5 }}>ICON</span>
+                      ? <span style={{ fontSize:fx(11), fontWeight:900, color:"#050a14", background:"#f0c040", padding:"1px 7px", borderRadius:10, letterSpacing:.5 }}>ICON</span>
                       : <span style={{ fontWeight:800, color:"#f0c040", whiteSpace:"nowrap" }}>{fmt(pl.soldPrice ?? 0)}</span>}
                   </div>
                 ))}
-                {squad.length > shown.length && <div style={{ fontSize:px(12), color:"#4a6080" }}>+{squad.length - shown.length} more</div>}
               </div>
             </div>
           );

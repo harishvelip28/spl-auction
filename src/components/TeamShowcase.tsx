@@ -4,28 +4,46 @@ import type { RulesConfig, Team } from "../types";
 import { fmt, calcMax, squadFull, byIconThenPrice } from "../utils";
 import { ROLE_STYLE } from "../constants";
 import { TeamAvatar } from "./TeamAvatar";
+import { showcase, showcaseCommand } from "../showcase";
 
 /* Projector "team view": cycles through every team's squad — purse, max bid, players bought and
    role mix — so the hall can see where each team stands between players. Turned on from the console. */
 
 export const SHOWCASE_SECS = 9;
 const ROLES = ["Batsman", "Bowler", "All-Rounder", "Wicket Keeper"];
-let resumeAt = 0;
 
-export function TeamShowcase({ teams, rules, league }: {
+export function TeamShowcase({ teams, rules, league, showControls = true }: {
   teams: Team[];
   rules: Pick<RulesConfig, "totalPurse" | "minPlayers" | "maxPlayers" | "defaultBasePrice">;
   league: string;
+  /** On-screen ◀ ⏸ ▶ buttons (the projector hides them with the cursor when the mouse is idle). */
+  showControls?: boolean;
 }) {
   // Resume where the rotation left off: the view unmounts while bids are open, and restarting at the
   // first team every time would mean the last teams were hardly ever shown.
-  const [idx, setIdx] = useState(() => resumeAt);
+  const [idx, setIdx] = useState(() => showcase.at);
+  const [paused, setPaused] = useState(() => showcase.paused);
   useEffect(() => {
-    const t = window.setInterval(() => setIdx(i => (resumeAt = i + 1)), SHOWCASE_SECS * 1000);
-    return () => window.clearInterval(t);
+    const sync = () => { setIdx(showcase.at); setPaused(showcase.paused); };
+    showcase.listeners.add(sync);
+    // Projector keyboard: ← / → step through teams, Space pauses or resumes.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); showcaseCommand("prev"); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); showcaseCommand("next"); }
+      else if (e.key === " ") { e.preventDefault(); showcaseCommand("toggle"); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { showcase.listeners.delete(sync); window.removeEventListener("keydown", onKey); };
   }, []);
+  // Auto-advance; restarts the full interval after every manual step so a team gets its whole turn.
+  useEffect(() => {
+    if (paused) return;
+    const t = window.setTimeout(() => showcaseCommand("next"), SHOWCASE_SECS * 1000);
+    return () => window.clearTimeout(t);
+  }, [idx, paused]);
   if (!teams.length) return null;
-  const k = idx % teams.length;
+  const k = ((idx % teams.length) + teams.length) % teams.length;
   const t = teams[k];
   const spent = rules.totalPurse - t.purse;
   const full = squadFull(t, rules);
@@ -57,10 +75,14 @@ export function TeamShowcase({ teams, rules, league }: {
       {/* Header: league + team dots */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "16px 28px", borderBottom: "1px solid #1a2d50", background: "#07101e" }}>
         <div style={{ fontSize: 22, fontWeight: 900, color: "#f0c040", letterSpacing: 1 }}>{league} · Team squads</div>
-        <div style={{ display: "flex", gap: 8 }}>
-          {teams.map((x, i) => (
-            <span key={x.name} title={x.name} style={{ width: i === k ? 34 : 12, height: 12, borderRadius: 6, background: i === k ? x.color : `${x.color}55`, transition: "all .3s" }} />
-          ))}
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          {paused && <span style={{ fontSize: 15, fontWeight: 800, color: "#f0a030", letterSpacing: 1 }}>⏸ PAUSED</span>}
+          <div style={{ display: "flex", gap: 8 }}>
+            {teams.map((x, i) => (
+              <span key={x.name} title={x.name} onClick={() => showcaseCommand(i - k)}
+                style={{ width: i === k ? 34 : 12, height: 12, borderRadius: 6, background: i === k ? x.color : `${x.color}55`, transition: "all .3s", cursor: "pointer" }} />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -124,10 +146,25 @@ export function TeamShowcase({ teams, rules, league }: {
         </div>
       </div>
 
-      {/* Time until the next team */}
+      {/* Time until the next team (frozen while paused) */}
       <div style={{ height: 5, background: "#0a1528" }}>
-        <div key={idx} style={{ height: "100%", background: t.color, animation: `tsBar ${SHOWCASE_SECS}s linear forwards` }} />
+        <div key={idx} style={{ height: "100%", background: t.color, animation: `tsBar ${SHOWCASE_SECS}s linear forwards`, animationPlayState: paused ? "paused" : "running" }} />
       </div>
+
+      {showControls && (
+        <div onDoubleClick={e => e.stopPropagation()} style={{ position: "fixed", left: "50%", bottom: 18, transform: "translateX(-50%)", zIndex: 20, display: "flex", gap: 8,
+          padding: 6, borderRadius: 14, background: "rgba(7,16,30,.9)", border: "1px solid #2a3d6a" }}>
+          {([
+            ["◀ Prev", "prev", "Previous team (←)"],
+            [paused ? "▶ Play" : "⏸ Pause", "toggle", "Pause / resume the slideshow (Space)"],
+            ["Next ▶", "next", "Next team (→)"],
+          ] as const).map(([label, a, title]) => (
+            <button key={a} title={title} onClick={() => showcaseCommand(a)}
+              style={{ padding: "10px 18px", borderRadius: 10, border: "1px solid #2a3d6a", background: a === "toggle" && paused ? "#2a1f08" : "#111f3a",
+                color: a === "toggle" && paused ? "#f0c040" : "#c0d4f0", fontSize: 16, fontWeight: 800, cursor: "pointer" }}>{label}</button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

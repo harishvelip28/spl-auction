@@ -3,8 +3,13 @@
 export type DisplayEvent =
   | { type: "sold"; player: string; team: string; color: string; price: number }
   | { type: "unsold"; player: string }
+  /** A team just reached the minimum squad size (icon player included). */
+  | { type: "complete"; team: string; color: string; count: number }
+  | { type: "complete-close" }
   | { type: "reauction" }
   | { type: "going"; stage: 0 | 1 | 2 }
+  /** Team view slideshow controls from the console. */
+  | { type: "teams"; action: "prev" | "next" | "pause" | "play" }
   /** Random draw: the projector rolls through `names`, then lands on `player`. A tie-break draw rolls
       team names (no serial) under its own `title`. */
   | { type: "draw"; names: string[]; player: string; serial?: number; title?: string; color?: string };
