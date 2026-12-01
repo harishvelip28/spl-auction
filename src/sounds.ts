@@ -68,7 +68,7 @@ function gavel(c: AudioContext, at: number, vol = 0.9) {
   tone(c, 140, at, 0.2, "sine", vol * 0.9, 55);
 }
 
-export type Sound = "bid" | "war" | "once" | "twice" | "sold" | "unsold" | "draw";
+export type Sound = "bid" | "war" | "once" | "twice" | "sold" | "unsold" | "draw" | "complete";
 
 export function play(s: Sound) {
   if (!soundOn()) return;
@@ -98,6 +98,10 @@ export function play(s: Sound) {
     case "unsold":
       tone(c, 392, t, 0.25, "triangle", 0.2);
       tone(c, 294, t + 0.22, 0.45, "triangle", 0.2);
+      break;
+    case "complete":   // fanfare: rising arpeggio, then a held major chord
+      [523, 659, 784, 1047].forEach((f, i) => tone(c, f, t + i * 0.12, 0.22, "triangle", 0.16));
+      for (const f of [523, 659, 784, 1047]) tone(c, f, t + 0.55, 1.2, "triangle", 0.1);
       break;
     case "draw":
       for (const ms of DRAW_STEPS) tone(c, 1200, t + ms / 1000, 0.04, "square", 0.06);

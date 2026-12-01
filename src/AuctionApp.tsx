@@ -15,6 +15,7 @@ import { UserBadge } from "./components/UserBadge";
 import { TeamRoster } from "./components/TeamRoster";
 import { AddPlayerModal } from "./components/AddPlayerModal";
 import { sendDisplay } from "./displayChannel";
+import { SquadComplete } from "./components/SquadComplete";
 import { play, soundOn, setSoundOn, DRAW_STEPS, DRAW_END } from "./sounds";
 import { ShortcutHelp } from "./components/ShortcutHelp";
 import { UnsoldRound, type UnsoldChange } from "./components/UnsoldRound";
@@ -40,6 +41,10 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
   const [cur,     setCur]      = useState(() => initState?.cur ?? 0);
   const [selTeam, setSelTeam]  = useState(() => initState?.selTeam ?? 0);
   const [overlay, setOverlay]  = useState<{ text: string; price?: string; teamColor?: string } | null>(null);
+  // "Squad complete" celebration, shown once the SOLD overlay has cleared.
+  // Stays up (here and on the projector) until the operator closes it.
+  const [squadDone, setSquadDone] = useState<{ team: Team; count: number } | null>(null);
+  const closeSquadDone = () => { setSquadDone(null); sendDisplay({ type:"complete-close" }); };
   const [filter,  setFilter]   = useState("all");
   const [search,  setSearch]   = useState("");
   const [bidKey,  setBidKey]   = useState(0);
@@ -115,8 +120,10 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
   };
   // Team view: the projector cycles through every squad (it steps aside by itself while bids are open).
   const [teamsOnProj, setTeamsOnProj] = useState(() => { try { return localStorage.getItem(TEAMS_KEY()) === "1"; } catch { return false; } });
+  const [teamsPaused, setTeamsPaused] = useState(false);
   function setProjTeams(on: boolean) {
     setTeamsOnProj(on);
+    if (on) { setTeamsPaused(false); sendDisplay({ type:"teams", action:"play" }); }
     if (on && summaryOnProj) { setSummaryOnProj(false); try { localStorage.removeItem(SUMMARY_KEY()); } catch { /* ignore */ } }
     try { if (on) localStorage.setItem(TEAMS_KEY(), "1"); else localStorage.removeItem(TEAMS_KEY()); } catch { notify("Could not reach the projector window (browser storage blocked)."); }
   }
@@ -250,7 +257,11 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
     const upd: Player = { ...p, status:"sold", soldTo:bt.name, soldPrice:p.currentBid };
     setPlayers(prev => prev.map((pl,i) => i===cur ? upd : pl));
     setTeams(prev => prev.map((t,i) => i!==ti ? t : { ...t, purse:t.purse-p.currentBid, players:[...t.players, upd] }));
-    if (bt.players.length + 1 === rules.minPlayers) setTimeout(() => notify(`🎉 ${bt.name} completed their team with ${rules.minPlayers} players!`), 2600);
+    if (bt.players.length + 1 === rules.minPlayers) setTimeout(() => {
+      setSquadDone({ team: bt, count: rules.minPlayers });
+      sendDisplay({ type:"complete", team:bt.name, color:bt.color, count:rules.minPlayers });
+      play("complete");
+    }, 2600);
     setBids([]);
     setTie(undefined);
     setJumpTxt("");
@@ -439,6 +450,7 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
       if (e.key === "?") { e.preventDefault(); setShowHelp(h => !h); return; }
       if (showHelp) { if (e.key === "Escape") { e.preventDefault(); setShowHelp(false); } return; }
       if (showUnsold) { if (e.key === "Escape") { e.preventDefault(); setShowUnsold(false); } return; }
+      if (squadDone) { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); closeSquadDone(); } return; }
       if (e.key === "m" || e.key === "M") { e.preventDefault(); toggleSound(); return; }
       if (view !== "auction") return;
       if (e.key === "ArrowRight") { e.preventDefault(); nextPlayer(); }
@@ -462,6 +474,7 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
 
   return (
     <>
+      {squadDone && <SquadComplete team={squadDone.team} count={squadDone.count} onClose={closeSquadDone} />}
       <style>{`
         @keyframes popIn  { 0%{transform:scale(.5);opacity:0} 60%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
         @keyframes bidUp  { 0%{transform:translateY(-16px);opacity:0} 100%{transform:translateY(0);opacity:1} }
@@ -561,6 +574,20 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
                     background: teamsOnProj ? "#0a2818" : "#111f3a", color: teamsOnProj ? "#30d158" : "#90a4d4" }}>
                   👥 Teams{teamsOnProj ? " on projector ✕" : ""}
                 </button>
+                {teamsOnProj && (
+                  <div style={{ display:"flex", gap:4 }}>
+                    {([
+                      ["◀", "prev", "Previous team on the projector"],
+                      [teamsPaused ? "▶" : "⏸", teamsPaused ? "play" : "pause", teamsPaused ? "Resume the team slideshow" : "Pause the team slideshow"],
+                      ["▶▶", "next", "Next team on the projector"],
+                    ] as const).map(([label, a, title]) => (
+                      <button key={title} className="cbtn" title={title}
+                        onClick={()=>{ sendDisplay({ type:"teams", action:a }); if (a === "pause" || a === "play") setTeamsPaused(a === "pause"); }}
+                        style={{ padding:"8px 10px", border:`1px solid ${a === "play" ? "#5a4010" : "#1a2d50"}`, borderRadius:8, fontSize:14, cursor:"pointer", fontWeight:700,
+                          background: a === "play" ? "#2a1f08" : "#111f3a", color: a === "play" ? "#f0c040" : "#90a4d4" }}>{label}</button>
+                    ))}
+                  </div>
+                )}
                 <button className="cbtn" onClick={openDisplay} title="Open the audience screen in a new window — drag it to the projector"
                   style={{ padding:"8px 16px", border:"1px solid #3a2800", borderRadius:8, fontSize:14, cursor:"pointer", fontWeight:700, background:"#2b1f00", color:"#f0c040" }}>
                   📺 Display

@@ -3,6 +3,7 @@ import type React from "react";
 import type { AuctionConfig, AuctionState } from "./types";
 import { CONFIG_KEY, STATE_KEY, MANUAL_KEY, SUMMARY_KEY, TEAMS_KEY, ROLE_STYLE, UNCERTAIN_BADGE } from "./constants";
 import { TeamShowcase } from "./components/TeamShowcase";
+import { showcaseCommand } from "./showcase";
 import { AuctionSummary } from "./components/AuctionSummary";
 import { fmt, calcMax, squadFull, callSecs, bidWar, BID_WAR_MIN, tiedTeams } from "./utils";
 import { rdCfg, rdState, rdManual } from "./storage";
@@ -10,6 +11,7 @@ import { onDisplay, type DisplayEvent } from "./displayChannel";
 import { PhotoAvatar } from "./components/PhotoAvatar";
 import { DRAW_STEPS, DRAW_END } from "./sounds";
 import { TeamAvatar } from "./components/TeamAvatar";
+import { SquadComplete } from "./components/SquadComplete";
 
 /* Audience screen for the projector (opened from the console's 📺 Display button, at /#display).
    Read-only: follows the operator window through localStorage, shows no contact details and no controls. */
@@ -31,6 +33,8 @@ const toggleFullscreen = () => {
 export function DisplayView() {
   const [{ cfg, st }, setData] = useState(load);
   const [event, setEvent] = useState<DisplayEvent | null>(null);
+  // Squad-complete popup: stays until the console (or the ✕ here) closes it.
+  const [done, setDone] = useState<Extract<DisplayEvent, { type: "complete" }> | null>(null);
   const [going, setGoing] = useState<0 | 1 | 2>(0);
   const [showSummary, setShowSummary] = useState(readSummary);
   const [showTeams, setShowTeams] = useState(readTeams);
@@ -72,6 +76,9 @@ export function DisplayView() {
     const stopRoll = () => { rolls.forEach(window.clearTimeout); rolls = []; setDraw(null); };
     const off = onDisplay(e => {
       if (e.type === "going") { setGoing(e.stage); return; }
+      if (e.type === "teams") { showcaseCommand(e.action); return; }
+      if (e.type === "complete") { setDone(e); return; }
+      if (e.type === "complete-close") { setDone(null); return; }
       if (e.type === "draw") {
         stopRoll();
         setGoing(0);
@@ -120,10 +127,10 @@ export function DisplayView() {
   const p = st.players[st.cur];
   const bids = st.bids ?? [];
   // Team view: steps aside by itself once bidding opens on a player, so the hall never misses a bid.
-  if (showTeams && !(p?.status === "available" && bids.length > 0) && !event && !draw) {
+  if (showTeams && !(p?.status === "available" && bids.length > 0) && !event && !draw && !done) {
     return (
       <div style={{ ...page, cursor: idle ? "none" : "default" }}>
-        <TeamShowcase teams={st.teams} rules={rules} league={`${cfg.league.name} ${cfg.league.year}`.trim()} />
+        <TeamShowcase teams={st.teams} rules={rules} league={`${cfg.league.name} ${cfg.league.year}`.trim()} showControls={!idle} />
         {fsButton}
       </div>
     );
@@ -291,6 +298,12 @@ export function DisplayView() {
             )}
           </> : <div style={{ fontSize:28, color:"#4a6080" }}>Next player coming up…</div>}
         </div>
+
+        {/* Squad complete celebration */}
+        {done && (() => {
+          const t = st.teams.find(x => x.name === done.team);
+          return <SquadComplete team={t ?? { name: done.team, color: done.color }} count={done.count} big onClose={() => setDone(null)} hideClose={idle} />;
+        })()}
 
         {/* SOLD / UNSOLD / UNSOLD ROUND announcement */}
         {event && (
