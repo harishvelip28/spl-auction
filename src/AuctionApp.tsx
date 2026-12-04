@@ -472,6 +472,110 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
 
   // ── RENDER ──────────────────────────────────────────────────────────────────
 
+  // Filters, recent activity and the player list — shown on the Players page and under the photo on the auction page.
+  const playersPanel = (
+    <>
+    {/* Controls row */}
+    <div style={{ padding:"12px 18px", borderBottom:"1px solid #111f3a", display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
+      <span style={{ fontSize:13, color:"#4a6080", fontWeight:700, whiteSpace:"nowrap" }}>
+        Players <span style={{ color:"#f0c040", fontSize:16, fontWeight:900 }}>{players.length}</span>
+      </span>
+      <div style={{ display:"flex", gap:5, flexWrap:"wrap", flex:1 }}>
+        {[
+          { key:"all",           label:"All" },
+          { key:"Batsman",       label:"Batsman" },
+          { key:"Bowler",        label:"Bowler" },
+          { key:"All-Rounder",   label:"All-Rounder" },
+          { key:"Wicket Keeper", label:"WK" },
+          { key:"uncertain",     label:"May/May Not" },
+        ].map(f => (
+          <button key={f.key} className={`fbtab ${filter===f.key?"fb-on":""}`} onClick={()=>setFilter(f.key)}
+            style={{ fontSize:12, padding:"4px 10px", borderRadius:20, border:"1px solid",
+              borderColor: filter===f.key?"#2a3d6a":"#111f3a",
+              background: filter===f.key?"#1a2d50":"transparent",
+              color: filter===f.key?"#90a4d4":"#4a6080",
+              cursor:"pointer", fontWeight:600, transition:"all .15s" }}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <input type="number" min={1} placeholder="Jump to # →Enter" value={search}
+        onChange={e=>setSearch(e.target.value)} onKeyDown={jumpToSerial}
+        style={{ width:160, background:"#0a1428", border:"1px solid #1a2d50", borderRadius:7, padding:"6px 10px", fontSize:13, color:"#fff", outline:"none" }} />
+      <button className="cbtn" onClick={()=>setShowAddPlayer(true)}
+        style={{ padding:"6px 14px", border:"1px solid #1a4a2a", borderRadius:7, fontSize:13, cursor:"pointer", fontWeight:700, background:"#0a2818", color:"#30d158", whiteSpace:"nowrap" }}>
+        + Add
+      </button>
+    </div>
+
+    {/* Recent Activity bar */}
+    {activity.length > 0 && (
+      <div style={{ padding:"10px 18px", borderBottom:"1px solid #111f3a", background:"#030a14", display:"flex", alignItems:"center", gap:14 }}>
+        <div style={{ flexShrink:0, display:"flex", flexDirection:"column", gap:3 }}>
+          <span style={{ fontSize:10, color:"#4a6080", fontWeight:700, textTransform:"uppercase", letterSpacing:"1.5px" }}>Recent Activity</span>
+          <div style={{ display:"flex", alignItems:"center", gap:5 }}>
+            <div className="puls" style={{ width:7, height:7, borderRadius:"50%", background:"#30d158", flexShrink:0 }} />
+            <span style={{ fontSize:11, fontWeight:800, color:"#30d158", letterSpacing:"1px" }}>LIVE</span>
+          </div>
+        </div>
+        <div style={{ width:1, height:38, background:"#1a2d50", flexShrink:0 }} />
+        <div style={{ display:"flex", gap:10, overflowX:"auto", flex:1, paddingBottom:2 }}>
+          {activity.map((a,i) => (
+            <div key={i} style={{ display:"flex", alignItems:"center", gap:8, background:"#0a1528", border:`1px solid ${a.teamColor}33`, borderRadius:10, padding:"7px 12px", flexShrink:0 }}>
+              <div style={{ width:32, height:32, borderRadius:"50%", background:`${a.teamColor}22`, border:`2px solid ${a.teamColor}66`,
+                display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:900, color:a.teamColor, flexShrink:0 }}>
+                {a.teamName.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase()}
+              </div>
+              <div>
+                <div style={{ fontSize:12, fontWeight:700, color:a.teamColor, whiteSpace:"nowrap" }}>{a.teamName}</div>
+                <div style={{ fontSize:13, fontWeight:900, color:"#f0c040" }} title={a.draw ? `Won a tie-break draw between ${a.draw.join(", ")}` : undefined}>{fmt(a.price)}{a.draw ? " 🎲" : ""}</div>
+                <div style={{ fontSize:11, color:"#3d5070" }}>{timeAgo(a.soldAt)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
+
+    {/* Scrollable player rows */}
+    <div style={{ flex:1, minHeight:0, overflowY:"auto" }}>
+      {filtered.length === 0 && (
+        <div style={{ padding:40, textAlign:"center", color:"#4a6080", fontSize:16 }}>No players match this filter.</div>
+      )}
+      {filtered.map(pl => {
+        const ri = players.indexOf(pl);
+        const isCur = ri === cur;
+        const stColor = isCur?"#f0c040":pl.status==="sold"?"#30d158":pl.status==="unsold"?"#ff5f57":"#4a6080";
+        const stBg    = isCur?"#2b1f00":pl.status==="sold"?"#0a2818":pl.status==="unsold"?"#180808":"#111f3a";
+        const stLabel = isCur?"On Auction":pl.status==="sold"?"Sold":pl.status==="unsold"?"Unsold":"Available";
+        const tc = pl.soldTo ? teams.find(t=>t.name===pl.soldTo)?.color : undefined;
+        return (
+          <div key={ri} className="prow" onClick={()=>{ if (selectPlayer(ri)) goTo("auction"); }}
+            style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 18px", borderBottom:"1px solid #0a1528", cursor:"pointer",
+              borderLeft:`3px solid ${isCur?"#f0c040":"transparent"}`, background:"transparent", transition:"background .12s" }}>
+            <PhotoAvatar photo={pl.photo} name={pl.name} size={36} />
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontSize:14, color:"#fff", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                <span style={{ color:"#3d5070", marginRight:5 }}>#{pl.serialNo}</span>{pl.name}
+              </div>
+              <div style={{ fontSize:12, color:"#4a6080", marginTop:2, display:"flex", gap:5, flexWrap:"wrap", alignItems:"center" }}>
+                {pl.role}
+                {pl.soldTo && <span style={{ color:tc, fontWeight:700 }}>→ {pl.soldTo}</span>}
+                {pl.availabilityUncertain && <span style={{ ...UNCERTAIN_BADGE, fontSize:11, padding:"1px 6px", borderRadius:20 }}>May/May Not</span>}
+                {pl.manuallyAdded && <span style={{ ...MANUAL_BADGE, fontSize:11, padding:"1px 6px", borderRadius:20 }}>Manual</span>}
+              </div>
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:2 }}>
+              <div style={{ fontSize:12, padding:"2px 8px", borderRadius:20, fontWeight:700, color:stColor, background:stBg }}>{stLabel}</div>
+              {pl.soldPrice && <div style={{ fontSize:13, color:"#f0c040", fontWeight:800 }}>{fmt(pl.soldPrice)}</div>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+    </>
+  );
+
   return (
     <>
       {squadDone && <SquadComplete team={squadDone.team} count={squadDone.count} onClose={closeSquadDone} />}
@@ -643,11 +747,11 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
               <div style={{ fontSize:11, color:"#3d5070", textTransform:"uppercase", letterSpacing:"2px", fontWeight:700, marginBottom:14 }}>Now on Auction</div>
 
               {p ? (
-                <div style={{ background:"#07101e", border:"1px solid #1a2d50", borderRadius:16, overflow:"hidden", position:"relative", flex:1, display:"flex", flexDirection:"column" }}>
-                  {/* Photo area — grows to fill spare card height */}
-                  <div style={{ flex:1, minHeight:360, position:"relative", overflow:"hidden", display:"flex" }}>
-                    {/* Photo — left */}
-                    <div style={{ flex:1, position:"relative", minWidth:0 }}>
+                <div style={{ background:"#07101e", border:"1px solid #1a2d50", borderRadius:16, overflow:"hidden", position:"relative", display:"flex", flexDirection:"column" }}>
+                  {/* Photo area — kept compact here (the projector shows the big photo) */}
+                  <div style={{ minHeight:300, position:"relative", overflow:"hidden", display:"flex" }}>
+                    {/* Photo — left, small */}
+                    <div style={{ width:220, flexShrink:0, position:"relative", minWidth:0 }}>
                       <div style={{ position:"absolute", inset:0 }}>
                         <PhotoAvatar photo={p.photo} name={p.name} card />
                       </div>
@@ -657,7 +761,7 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
                       </div>
                     </div>
                     {/* Player details + prices — right of photo */}
-                    <div style={{ width:"clamp(240px, 40%, 360px)", flexShrink:0, borderLeft:"1px solid #1a2d50", background:"#060e1b",
+                    <div style={{ flex:1, minWidth:0, borderLeft:"1px solid #1a2d50", background:"#060e1b",
                       display:"flex", flexDirection:"column", justifyContent:"center", gap:22, padding:"20px 22px", overflowY:"auto" }}>
                       <div>
                         <div style={{ fontSize:28, fontWeight:900, color:"#fff", lineHeight:1.1, letterSpacing:".3px", marginBottom:10, wordBreak:"break-word" }}>
@@ -774,6 +878,12 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
                   No players loaded
                 </div>
               )}
+
+              {/* Player list — same as the Players page */}
+              <div style={{ marginTop:16, border:"1px solid #1a2d50", borderRadius:16, overflow:"hidden", background:"#06101e",
+                display:"flex", flexDirection:"column", height:"max(320px, calc(100vh - 470px))" }}>
+                {playersPanel}
+              </div>
             </div>
 
             {/* RIGHT: TEAM SELECTION + CONTROLS */}
@@ -959,104 +1069,7 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
           {/* ── PLAYERS PAGE ───────────────────────────────────────────────────── */}
           {view === "players" && (
           <div style={{ borderTop:"1px solid #1a2d50", background:"#06101e", display:"flex", flexDirection:"column", flex:1 }}>
-            {/* Controls row */}
-            <div style={{ padding:"12px 18px", borderBottom:"1px solid #111f3a", display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
-              <span style={{ fontSize:13, color:"#4a6080", fontWeight:700, whiteSpace:"nowrap" }}>
-                Players <span style={{ color:"#f0c040", fontSize:16, fontWeight:900 }}>{players.length}</span>
-              </span>
-              <div style={{ display:"flex", gap:5, flexWrap:"wrap", flex:1 }}>
-                {[
-                  { key:"all",           label:"All" },
-                  { key:"Batsman",       label:"Batsman" },
-                  { key:"Bowler",        label:"Bowler" },
-                  { key:"All-Rounder",   label:"All-Rounder" },
-                  { key:"Wicket Keeper", label:"WK" },
-                  { key:"uncertain",     label:"May/May Not" },
-                ].map(f => (
-                  <button key={f.key} className={`fbtab ${filter===f.key?"fb-on":""}`} onClick={()=>setFilter(f.key)}
-                    style={{ fontSize:12, padding:"4px 10px", borderRadius:20, border:"1px solid",
-                      borderColor: filter===f.key?"#2a3d6a":"#111f3a",
-                      background: filter===f.key?"#1a2d50":"transparent",
-                      color: filter===f.key?"#90a4d4":"#4a6080",
-                      cursor:"pointer", fontWeight:600, transition:"all .15s" }}>
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              <input type="number" min={1} placeholder="Jump to # →Enter" value={search}
-                onChange={e=>setSearch(e.target.value)} onKeyDown={jumpToSerial}
-                style={{ width:160, background:"#0a1428", border:"1px solid #1a2d50", borderRadius:7, padding:"6px 10px", fontSize:13, color:"#fff", outline:"none" }} />
-              <button className="cbtn" onClick={()=>setShowAddPlayer(true)}
-                style={{ padding:"6px 14px", border:"1px solid #1a4a2a", borderRadius:7, fontSize:13, cursor:"pointer", fontWeight:700, background:"#0a2818", color:"#30d158", whiteSpace:"nowrap" }}>
-                + Add
-              </button>
-            </div>
-
-            {/* Recent Activity bar */}
-            {activity.length > 0 && (
-              <div style={{ padding:"10px 18px", borderBottom:"1px solid #111f3a", background:"#030a14", display:"flex", alignItems:"center", gap:14 }}>
-                <div style={{ flexShrink:0, display:"flex", flexDirection:"column", gap:3 }}>
-                  <span style={{ fontSize:10, color:"#4a6080", fontWeight:700, textTransform:"uppercase", letterSpacing:"1.5px" }}>Recent Activity</span>
-                  <div style={{ display:"flex", alignItems:"center", gap:5 }}>
-                    <div className="puls" style={{ width:7, height:7, borderRadius:"50%", background:"#30d158", flexShrink:0 }} />
-                    <span style={{ fontSize:11, fontWeight:800, color:"#30d158", letterSpacing:"1px" }}>LIVE</span>
-                  </div>
-                </div>
-                <div style={{ width:1, height:38, background:"#1a2d50", flexShrink:0 }} />
-                <div style={{ display:"flex", gap:10, overflowX:"auto", flex:1, paddingBottom:2 }}>
-                  {activity.map((a,i) => (
-                    <div key={i} style={{ display:"flex", alignItems:"center", gap:8, background:"#0a1528", border:`1px solid ${a.teamColor}33`, borderRadius:10, padding:"7px 12px", flexShrink:0 }}>
-                      <div style={{ width:32, height:32, borderRadius:"50%", background:`${a.teamColor}22`, border:`2px solid ${a.teamColor}66`,
-                        display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:900, color:a.teamColor, flexShrink:0 }}>
-                        {a.teamName.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase()}
-                      </div>
-                      <div>
-                        <div style={{ fontSize:12, fontWeight:700, color:a.teamColor, whiteSpace:"nowrap" }}>{a.teamName}</div>
-                        <div style={{ fontSize:13, fontWeight:900, color:"#f0c040" }} title={a.draw ? `Won a tie-break draw between ${a.draw.join(", ")}` : undefined}>{fmt(a.price)}{a.draw ? " 🎲" : ""}</div>
-                        <div style={{ fontSize:11, color:"#3d5070" }}>{timeAgo(a.soldAt)}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Scrollable player rows */}
-            <div>
-              {filtered.length === 0 && (
-                <div style={{ padding:40, textAlign:"center", color:"#4a6080", fontSize:16 }}>No players match this filter.</div>
-              )}
-              {filtered.map(pl => {
-                const ri = players.indexOf(pl);
-                const isCur = ri === cur;
-                const stColor = isCur?"#f0c040":pl.status==="sold"?"#30d158":pl.status==="unsold"?"#ff5f57":"#4a6080";
-                const stBg    = isCur?"#2b1f00":pl.status==="sold"?"#0a2818":pl.status==="unsold"?"#180808":"#111f3a";
-                const stLabel = isCur?"On Auction":pl.status==="sold"?"Sold":pl.status==="unsold"?"Unsold":"Available";
-                const tc = pl.soldTo ? teams.find(t=>t.name===pl.soldTo)?.color : undefined;
-                return (
-                  <div key={ri} className="prow" onClick={()=>{ if (selectPlayer(ri)) goTo("auction"); }}
-                    style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 18px", borderBottom:"1px solid #0a1528", cursor:"pointer",
-                      borderLeft:`3px solid ${isCur?"#f0c040":"transparent"}`, background:"transparent", transition:"background .12s" }}>
-                    <PhotoAvatar photo={pl.photo} name={pl.name} size={36} />
-                    <div style={{ flex:1, minWidth:0 }}>
-                      <div style={{ fontSize:14, color:"#fff", fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                        <span style={{ color:"#3d5070", marginRight:5 }}>#{pl.serialNo}</span>{pl.name}
-                      </div>
-                      <div style={{ fontSize:12, color:"#4a6080", marginTop:2, display:"flex", gap:5, flexWrap:"wrap", alignItems:"center" }}>
-                        {pl.role}
-                        {pl.soldTo && <span style={{ color:tc, fontWeight:700 }}>→ {pl.soldTo}</span>}
-                        {pl.availabilityUncertain && <span style={{ ...UNCERTAIN_BADGE, fontSize:11, padding:"1px 6px", borderRadius:20 }}>May/May Not</span>}
-                        {pl.manuallyAdded && <span style={{ ...MANUAL_BADGE, fontSize:11, padding:"1px 6px", borderRadius:20 }}>Manual</span>}
-                      </div>
-                    </div>
-                    <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:2 }}>
-                      <div style={{ fontSize:12, padding:"2px 8px", borderRadius:20, fontWeight:700, color:stColor, background:stBg }}>{stLabel}</div>
-                      {pl.soldPrice && <div style={{ fontSize:13, color:"#f0c040", fontWeight:800 }}>{fmt(pl.soldPrice)}</div>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {playersPanel}
           </div>
           )}
 
