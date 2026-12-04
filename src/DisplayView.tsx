@@ -144,6 +144,7 @@ export function DisplayView() {
   const sold = st.players.filter(x => x.status === "sold").length;
   const remaining = st.players.filter(x => x.status === "available").length;
   const soldTeam = p?.soldTo ? st.teams.find(t => t.name === p.soldTo) : undefined;
+  const twoRows = st.teams.length > 6;
 
   return (
     <div style={{ ...page, cursor: idle ? "none" : "default" }}>
@@ -342,10 +343,29 @@ export function DisplayView() {
       </div>
 
       {/* Team purses */}
-      <div style={{ display:"grid", gridTemplateColumns:`repeat(${Math.min(st.teams.length, 8)}, minmax(0, 1fr))`, gap:10, padding:"14px 20px", borderTop:"1px solid #1a2d50", background:"#07101e" }}>
+      {/* Up to 6 teams fit in one row; with more, two rows of wide tiles keep the type big enough for the hall. */}
+      <div style={{ display:"grid", gridTemplateColumns:`repeat(${twoRows ? Math.ceil(st.teams.length / 2) : st.teams.length}, minmax(0, 1fr))`,
+        gap: twoRows ? "8px 12px" : 10, padding: twoRows ? "10px 20px" : "14px 20px", borderTop:"1px solid #1a2d50", background:"#07101e" }}>
         {st.teams.map((t, i) => {
           const leading = avail && (lead?.team === i || tied.includes(i));
           const full = squadFull(t, rules);
+          const squadLine = `${t.players.length}${rules.maxPlayers ? `/${rules.maxPlayers}` : ""} players${t.players.length < rules.minPlayers ? ` · need ${rules.minPlayers - t.players.length}` : ""}`;
+          const maxLine = full ? "SQUAD FULL" : `max bid ${fmt(calcMax(t, rules.minPlayers, rules.defaultBasePrice))}`;
+          if (twoRows) return (
+            <div key={t.name} style={{ display:"flex", alignItems:"center", gap:12, padding:"8px 14px", borderRadius:12, minWidth:0,
+              border:`2px solid ${leading ? t.color : "#1a2d50"}`, background: leading ? `${t.color}22` : "#06101e",
+              boxShadow: leading ? `0 0 24px ${t.color}66` : "none", transition:"all .2s" }}>
+              <TeamAvatar team={t} size={50} />
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ fontSize:"clamp(18px, 1.35vw, 26px)", fontWeight:900, color:t.color, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }} title={t.owner ? `Owner: ${t.owner}` : undefined}>{t.name}</div>
+                <div style={{ fontSize:"clamp(14px, 0.95vw, 18px)", color:"#90a4d4", fontWeight:600, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{squadLine}</div>
+              </div>
+              <div style={{ textAlign:"right", flexShrink:0 }}>
+                <div style={{ fontSize:"clamp(22px, 1.7vw, 32px)", fontWeight:900, color:"#fff", lineHeight:1.1 }}>{fmt(t.purse)}</div>
+                <div style={{ fontSize:"clamp(13px, 0.9vw, 17px)", color: full ? "#ff5f57" : "#90a4d4", fontWeight: full ? 800 : 600, whiteSpace:"nowrap" }}>{maxLine}</div>
+              </div>
+            </div>
+          );
           return (
             <div key={t.name} style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 12px", borderRadius:12, minWidth:0,
               border:`2px solid ${leading ? t.color : "#1a2d50"}`, background: leading ? `${t.color}22` : "#06101e",
@@ -354,10 +374,8 @@ export function DisplayView() {
               <div style={{ minWidth:0 }}>
                 <div style={{ fontSize:16, fontWeight:800, color:t.color, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }} title={t.owner ? `Owner: ${t.owner}` : undefined}>{t.name}</div>
                 <div style={{ fontSize:20, fontWeight:900, color:"#fff" }}>{fmt(t.purse)}</div>
-                <div style={{ fontSize:13, color:"#6a80aa" }}>{t.players.length}{rules.maxPlayers ? `/${rules.maxPlayers}` : ""} players{t.players.length < rules.minPlayers ? ` · need ${rules.minPlayers - t.players.length}` : ""}</div>
-                <div style={{ fontSize:13, color: full ? "#ff5f57" : "#6a80aa", fontWeight: full ? 800 : 400 }}>
-                  {full ? "SQUAD FULL" : `max bid ${fmt(calcMax(t, rules.minPlayers, rules.defaultBasePrice))}`}
-                </div>
+                <div style={{ fontSize:13, color:"#6a80aa" }}>{squadLine}</div>
+                <div style={{ fontSize:13, color: full ? "#ff5f57" : "#6a80aa", fontWeight: full ? 800 : 400 }}>{maxLine}</div>
               </div>
             </div>
           );
