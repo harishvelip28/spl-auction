@@ -13,7 +13,7 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
   config: AuctionConfig;
   players: Player[];
   teams: Team[];
-  /** Big type, no scrolling: every player is listed and the squad rows shrink until they all fit. */
+  /** Big type, no scrolling: every player is listed and the squad rows are sized to fill the screen. */
   projector?: boolean;
   innerRef?: React.Ref<HTMLDivElement>;
 }) {
@@ -35,14 +35,20 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
   const px = (n: number) => Math.round(n * s);
   const cols = projector ? Math.min(teams.length, teams.length > 6 ? 4 : teams.length > 4 ? 3 : teams.length) : Math.min(teams.length, 4);
 
-  // Projector: start at full size and step the squad lists down (CSS var --fit) until every player fits.
+  // Projector: start large and step the squad lists down (CSS var --fit) until every player fits, so the
+  // lists fill the screen however many teams there are (8 teams sit in narrower columns, 2 rows).
+  // Above normal size, also stop names from being cut short: a size only counts if no player name loses
+  // more than a sliver to the "…".
   const squadsRef = useRef<HTMLDivElement>(null);
   const fitSquads = () => {
     const el = squadsRef.current;
     if (!projector || !el) return;
-    for (let f = 1; f >= 0.4; f -= 0.05) {
+    const names = Array.from(el.querySelectorAll<HTMLElement>("[data-fit-name]"));
+    for (let f = 1.8; f >= 0.4; f -= 0.05) {
       el.style.setProperty("--fit", f.toFixed(2));
-      if (el.scrollHeight <= el.clientHeight + 1) break;
+      if (el.scrollHeight > el.clientHeight + 1) continue;
+      if (f > 1 && names.some(n => n.scrollWidth > n.clientWidth * 1.12)) continue;
+      break;
     }
   };
   useLayoutEffect(fitSquads);
@@ -115,7 +121,7 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
           return (
             <div key={t.name} style={{ background:"#07101e", border:"1px solid #1a2d50", borderTop:`4px solid ${t.color}`, borderRadius:12, padding: projector ? `${fx(12)} ${fx(14)}` : "12px 14px", minWidth:0, overflow:"hidden" }}>
               <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                <TeamAvatar team={t} size={px(34)} />
+                <TeamAvatar team={t} size={px(34)} style={projector ? { width:fx(34), height:fx(34), fontSize:fx(12) } : undefined} />
                 <div style={{ minWidth:0 }}>
                   <div style={{ fontSize:fx(17), fontWeight:900, color:t.color, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{t.name}</div>
                   {t.owner?.trim() && <div style={{ fontSize:fx(12), color:"#90a4d4", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>Owner: {t.owner.trim()}</div>}
@@ -126,7 +132,7 @@ export function AuctionSummary({ config, players, teams, projector = false, inne
                 {squad.length === 0 && <div style={{ fontSize:fx(13), color:"#4a6080" }}>No players bought</div>}
                 {squad.map(pl => (
                   <div key={pl.serialNo} style={{ display:"flex", alignItems:"baseline", gap:8, fontSize:fx(14) }}>
-                    <span style={{ flex:1, minWidth:0, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontWeight: pl === top || pl.icon ? 800 : 600, color: pl === top || pl.icon ? "#fff" : "#c0d4f0" }}>
+                    <span data-fit-name style={{ flex:1, minWidth:0, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontWeight: pl === top || pl.icon ? 800 : 600, color: pl === top || pl.icon ? "#fff" : "#c0d4f0" }}>
                       {pl === top && "⭐ "}{pl.name}
                     </span>
                     <span style={{ fontSize:fx(11), color:"#4a6080", fontWeight:700 }}>{ROLE_SHORT[pl.role] ?? ""}</span>
