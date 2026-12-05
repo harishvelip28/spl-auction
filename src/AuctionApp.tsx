@@ -50,6 +50,8 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
   const [bidKey,  setBidKey]   = useState(0);
   const [showRoster,    setShowRoster]    = useState(false);
   const [showAddPlayer, setShowAddPlayer] = useState(false);
+  /** Index into players of the player whose details are being edited. */
+  const [editIdx,       setEditIdx]       = useState<number | null>(null);
   const [activity,      setActivity]      = useState<ActivityEntry[]>(() => initState?.activity ?? []);
   const [lastSnapshot,  setLastSnapshot]  = useState<{ players: Player[]; teams: Team[]; bids: Bid[]; activity: ActivityEntry[]; tie?: Tie } | null>(null);
   // Bids on the player currently on auction. Older saves have no bid log: if their current
@@ -412,6 +414,29 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
       setManualPlayers(nm); wrManual(nm);
     }
   }
+  /** Save edited details (photo, name, role…) everywhere the player appears: the pool, their team's
+      squad, the manual-entry list, recent sales and the undo snapshot. Status and sale stay as they are. */
+  function savePlayerEdit(idx: number, edited: Player) {
+    const old = players[idx];
+    if (!old) return;
+    const sameP = (x: Player) => !x.icon && x.serialNo === old.serialNo;
+    const { name, mobile, role, batting, bowling, city, state, photo, availabilityUncertain, basePrice } = edited;
+    const details = { name, mobile, role, batting, bowling, city, state, photo, availabilityUncertain };
+    const priceChanged = basePrice !== old.basePrice;
+    const fix = (x: Player): Player => ({ ...x, ...details,
+      ...(priceChanged && x.status !== "sold" ? { basePrice, currentBid: basePrice } : {}) });
+    const fixTeams = (ts: Team[]) => ts.map(t => t.players.some(sameP) ? { ...t, players: t.players.map(x => sameP(x) ? fix(x) : x) } : t);
+    const fixActivity = (as: ActivityEntry[]) => name === old.name ? as : as.map(a => a.playerName === old.name ? { ...a, playerName: name } : a);
+    setPlayers(prev => prev.map((x, i) => i === idx ? fix(x) : x));
+    setTeams(fixTeams);
+    setActivity(fixActivity);
+    setLastSnapshot(snap => snap && { ...snap, players: snap.players.map(x => sameP(x) ? fix(x) : x), teams: fixTeams(snap.teams), activity: fixActivity(snap.activity) });
+    if (old.manuallyAdded) {
+      const nm = manualPlayers.map(mp => playerKey(mp) === playerKey(old) ? fix(mp) : mp);
+      setManualPlayers(nm); wrManual(nm);
+    }
+    notify(`✏️ Saved changes to ${name}`);
+  }
   /** Put another player on the block — not allowed while bids are open on the current one. */
   function selectPlayer(idx: number) {
     if (idx !== cur && !canNav) { notify(`Bidding is open on ${p!.name} — mark SOLD (or retract the bids) first.`); return false; }
@@ -447,6 +472,7 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts (Ctrl+R etc.) alone
+      if (editIdx !== null || showAddPlayer) return;     // a player form is open
       if (e.key === "?") { e.preventDefault(); setShowHelp(h => !h); return; }
       if (showHelp) { if (e.key === "Escape") { e.preventDefault(); setShowHelp(false); } return; }
       if (showUnsold) { if (e.key === "Escape") { e.preventDefault(); setShowUnsold(false); } return; }
@@ -569,6 +595,10 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
               <div style={{ fontSize:12, padding:"2px 8px", borderRadius:20, fontWeight:700, color:stColor, background:stBg }}>{stLabel}</div>
               {pl.soldPrice && <div style={{ fontSize:13, color:"#f0c040", fontWeight:800 }}>{fmt(pl.soldPrice)}</div>}
             </div>
+            <button className="cbtn" onClick={e=>{ e.stopPropagation(); setEditIdx(ri); }} title={`Edit ${pl.name}`} aria-label={`Edit ${pl.name}`}
+              style={{ padding:"5px 8px", borderRadius:8, border:"1px solid #1a2d50", fontSize:14, cursor:"pointer", background:"transparent", color:"#90a4d4", flexShrink:0 }}>
+              ✏️
+            </button>
           </div>
         );
       })}
@@ -1019,6 +1049,10 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
                     ♻ Unsold round ({unsold})
                   </button>
                 )}
+                <button className="cbtn" onClick={()=>setEditIdx(cur)} disabled={!p} title="Fix this player's photo, name, role or other details"
+                  style={{ padding:"10px 0", borderRadius:10, border:"1px solid #2a3d6a", fontSize:14, fontWeight:700, cursor:"pointer", background:"transparent", color:"#90a4d4" }}>
+                  ✏️ Edit Player
+                </button>
                 <button className="cbtn" onClick={deletePlayer} disabled={!p}
                   style={{ padding:"10px 0", borderRadius:10, border:"1px solid #2a1010", fontSize:14, fontWeight:700, cursor:"pointer", background:"transparent", color:"#7a4040" }}>
                   Delete Player
@@ -1093,6 +1127,17 @@ export function AuctionApp({ config, initPlayers, onSetup, user }: {
           config={config}
           onAdd={addPlayer}
           onClose={()=>setShowAddPlayer(false)}
+        />
+      )}
+      {editIdx !== null && players[editIdx] && (
+        <AddPlayerModal
+          key={editIdx}
+          nextSerial={players[editIdx].serialNo}
+          config={config}
+          player={players[editIdx]}
+          priceLocked={players[editIdx].status === "sold" || (editIdx === cur && bids.length > 0)}
+          onAdd={edited => savePlayerEdit(editIdx, edited)}
+          onClose={()=>setEditIdx(null)}
         />
       )}
     </>
