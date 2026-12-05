@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG: AuctionConfig = {
 export const defaultConfig = (league: League | null): AuctionConfig =>
   !league || league.id === "spl" ? DEFAULT_CONFIG : {
     ...DEFAULT_CONFIG,
-    league: { ...DEFAULT_CONFIG.league, name: league.name },
+    league: { ...DEFAULT_CONFIG.league, name: league.name, year: league.year ?? DEFAULT_CONFIG.league.year },
     teams: [1, 2, 3, 4].map(n => ({ name: `Team ${n}`, color: PRESET_COLORS[n - 1] })),
     csv: { url: league.csv, columnMap: {} },
   };
