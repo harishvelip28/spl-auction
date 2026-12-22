@@ -26,6 +26,10 @@ export default function Login({ onLogin }: { onLogin: (user: string) => void }) 
         style={{ fontSize:15, fontWeight:800, color:"#f0c040", textDecoration:"none", padding:"10px 18px", border:"1px solid #f0c040", borderRadius:10, background:"#07101e" }}>
         ⬇ Player form &amp; logo downloads
       </a>
+      <a href="#points"
+        style={{ fontSize:15, fontWeight:800, color:"#f0c040", textDecoration:"none", padding:"10px 18px", border:"1px solid #f0c040", borderRadius:10, background:"#07101e" }}>
+        📊 Points table &amp; net run rate
+      </a>
       <form onSubmit={submit} autoComplete="on"
         style={{ width:"100%", maxWidth:400, background:"#07101e", border:"1px solid #1a2d50", borderRadius:16, padding:"36px 30px 30px", boxShadow:"0 20px 60px rgba(0,0,0,.5)" }}>
         <div aria-hidden="true"

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import Login from "./Login";
 import Downloads from "./Downloads";
+import PointsTable from "./PointsTable";
 import LeaguePicker from "./LeaguePicker";
 import { ACTIVE_LEAGUE_KEY, activeLeague } from "./leagues";
 import { currentUser } from "./auth";
@@ -23,21 +24,23 @@ export default function App() {
 
   // Public downloads page at /#downloads — reachable without logging in.
   const [showDownloads, setShowDownloads] = useState(() => window.location.hash === "#downloads");
+  // Public points table / NRR calculator at /#points.
+  const [showPoints, setShowPoints] = useState(() => window.location.hash === "#points");
   // Projector screen at /#display — opened from the console, follows it live.
   const [showDisplay, setShowDisplay] = useState(() => window.location.hash === "#display");
   // Team owners' phone view at /#live/<id> — public, follows the console through Firebase.
   const [ownerId, setOwnerId] = useState(liveId);
   useEffect(() => {
-    const onHash = () => { setShowDownloads(window.location.hash === "#downloads"); setShowDisplay(window.location.hash === "#display"); setOwnerId(liveId()); };
+    const onHash = () => { setShowDownloads(window.location.hash === "#downloads"); setShowPoints(window.location.hash === "#points"); setShowDisplay(window.location.hash === "#display"); setOwnerId(liveId()); };
     // Another window switched league: reload so this one (console or projector) follows it.
     const onStorage = (e: StorageEvent) => { if (e.key === ACTIVE_LEAGUE_KEY) location.reload(); };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("storage", onStorage);
     return () => { window.removeEventListener("hashchange", onHash); window.removeEventListener("storage", onStorage); };
   }, []);
-  const leaveDownloads = () => {
+  const leavePublicPage = () => {
     history.pushState(null, "", window.location.pathname + window.location.search);
-    setShowDownloads(false);
+    setShowDownloads(false); setShowPoints(false);
   };
 
   // Auto-load players on startup if config exists but no saved auction state
@@ -57,7 +60,8 @@ export default function App() {
   };
 
   if (ownerId) return <OwnerView id={ownerId} />;
-  if (showDownloads) return <Downloads onBack={leaveDownloads} />;
+  if (showDownloads) return <Downloads onBack={leavePublicPage} />;
+  if (showPoints) return <PointsTable onBack={leavePublicPage} />;
   if (!user) return <Login onLogin={setUser} />;
   if (showDisplay) return <DisplayView />;
   if (!activeLeague()) return <LeaguePicker user={user} />;
