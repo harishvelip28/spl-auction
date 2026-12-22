@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { LEAGUES } from "./leagues";
 import { LEAGUE_LOGOS } from "./downloads";
 import { fmtNrr, fmtOvers, matchResult, parseOvers, pointsTable } from "./points";
+import { pointsTableImage } from "./pointsImage";
 import type { Innings, PtData, PtMatch } from "./points";
 
 const GOLD = "#f0c040";
@@ -12,6 +13,11 @@ const lbl: React.CSSProperties = { display:"block", fontSize:12, fontWeight:700,
 const btn: React.CSSProperties = { padding:"10px 16px", fontSize:14, fontWeight:800, cursor:"pointer", background:GOLD, color:"#050a14", border:"none", borderRadius:8 };
 const ghost: React.CSSProperties = { ...btn, padding:"7px 12px", fontSize:13, background:"#111f3a", color:"#90a4d4" };
 const check: React.CSSProperties = { display:"flex", alignItems:"center", gap:8, fontSize:14, color:"#c0cce4", cursor:"pointer" };
+
+/** Phones can hand an image straight to WhatsApp; most desktop browsers can only download it. */
+const canShareImage = (() => {
+  try { return !!navigator.canShare?.({ files: [new File([""], "table.png", { type:"image/png" })] }); } catch { return false; }
+})();
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const storeKey = (league: string) => `points-table-v1@${league}`;
@@ -40,6 +46,7 @@ export default function PointsTable({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState("");
   const [teamsOpen, setTeamsOpen] = useState(data.teams.length < 2);
   const [saved, setSaved] = useState("");
+  const [imageError, setImageError] = useState("");
   const [saveFailed, setSaveFailed] = useState(false);
 
   const save = (d: PtData) => {
@@ -53,6 +60,23 @@ export default function PointsTable({ onBack }: { onBack: () => void }) {
 
   const nameOf = (id: string) => data.teams.find(t => t.id === id)?.name || "Unnamed team";
   const rows = pointsTable(data);
+
+  const sendImage = async (share: boolean) => {
+    setImageError("");
+    try {
+      const l = LEAGUES.find(x => x.id === league);
+      const blob = await pointsTableImage(l?.name ?? "Points table", l?.year ?? "", rows);
+      const name = `${league}-points-table-${new Date().toLocaleDateString("en-CA")}.png`;
+      if (share) { await navigator.share({ files: [new File([blob], name, { type:"image/png" })] }); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return; // share sheet closed
+      setImageError(share ? "Could not share the image. Use Download image instead." : "Could not create the image. Please try again.");
+    }
+  };
 
   const addTeam = (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,6 +222,7 @@ export default function PointsTable({ onBack }: { onBack: () => void }) {
         <section id="pt-standings" className="pt-card" style={card}>
           <h2 style={h2}>Points table</h2>
           {rows.length === 0 ? <div style={{ color:"#8aa0c8", fontSize:14 }}>Add your teams below to start.</div> : (
+            <>
             <div style={{ overflowX:"auto" }}>
               <table className="pt-table" style={{ width:"100%", borderCollapse:"collapse" }}>
                 <thead><tr>
@@ -220,6 +245,12 @@ export default function PointsTable({ onBack }: { onBack: () => void }) {
                 ))}</tbody>
               </table>
             </div>
+            <div className="pt-actions" style={{ display:"flex", gap:10, marginTop:14 }}>
+              {canShareImage && <button style={{ ...btn, background:"#25d366" }} onClick={() => sendImage(true)}>Share to WhatsApp</button>}
+              <button style={canShareImage ? ghost : btn} onClick={() => sendImage(false)}>Download image</button>
+            </div>
+            {imageError && <div role="alert" style={{ marginTop:10, fontSize:14, color:"#ff8a80" }}>{imageError}</div>}
+            </>
           )}
         </section>
 
